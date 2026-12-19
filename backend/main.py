@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Depends, Header, Request
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
@@ -215,7 +216,7 @@ class FraudTransaction(BaseModel):
     device: str
     location: str
     merchant: str
-    location_unusual: bool
+    location_unusual: bool = False
     previous_transaction_behaviour: str
     transaction_frequency: int
 
@@ -336,16 +337,16 @@ class FraudVerificationResponse(VerificationResponse):
 # AUTHENTICATION DEPENDENCY
 # =========================
 
-def get_admin_user(authorization: Optional[str] = Header(None)) -> dict:
+bearer_scheme = HTTPBearer(auto_error=False)
+
+def get_admin_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> dict:
     """Extract and verify admin token from Authorization header, then re-verify with database."""
-    if not authorization:
+    if not credentials or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise HTTPException(status_code=401, detail="Authorization header required")
-    
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(status_code=401, detail="Invalid authorization format")
-    
-    token = parts[1]
+
+    token = credentials.credentials
     token_info = verify_token(token)
     if not token_info:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
