@@ -164,7 +164,14 @@ def _get_default_fraud_policy() -> Dict[str, Any]:
 # ============================================================
 
 def verify_admin(username: str, password: str) -> Optional[Dict[str, Any]]:
-    """Verify admin credentials. Returns admin dict or None."""
+    """Verify admin credentials. Returns admin dict or None.
+    
+    Returns:
+        admin dict on success, None on invalid credentials.
+        Raises Exception on database/connection errors so callers can distinguish.
+    """
+    conn = None
+    cur = None
     try:
         conn = _get_connection()
         cur = conn.cursor()
@@ -192,8 +199,8 @@ def verify_admin(username: str, password: str) -> Optional[Dict[str, Any]]:
         return {"id": admin_id, "username": username, "role": role, "password_change_required": password_change_required}
         
     except Exception as e:
-        print(f"verify_admin: EXCEPTION_OCCURRED {type(e).__name__}")
-        return None
+        print(f"verify_admin: DATABASE_ERROR {type(e).__name__}")
+        raise
 
 
 def create_admin(username: str, password: str, role: str = "admin") -> Optional[Dict[str, Any]]:
@@ -829,28 +836,19 @@ import time
 import base64
 import os
 
-# Token signing secret - MUST be set via environment variable
-# Never use the hardcoded default in production!
-_DEFAULT_TOKEN_SECRET = "bank-ai-verification-secret-change-in-production"
-
 def _get_token_secret() -> str:
     """Get token signing secret from environment with validation.
     
     Raises:
-        RuntimeError: If secret is missing, uses known default, or is too weak.
+        RuntimeError: If secret is missing or too weak.
     """
     secret = os.getenv("TOKEN_SECRET")
     
     if not secret:
         raise RuntimeError(
             "TOKEN_SECRET environment variable is not set. "
-            "Set TOKEN_SECRET to a secure random string (min 32 chars recommended)."
-        )
-    
-    if secret == _DEFAULT_TOKEN_SECRET:
-        raise RuntimeError(
-            "TOKEN_SECRET is set to the known default value. "
-            "Change it to a secure random string before running in production."
+            "Set TOKEN_SECRET to a secure random string (min 32 chars recommended). "
+            "Generate with: openssl rand -base64 32"
         )
     
     if len(secret) < 32:

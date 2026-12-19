@@ -13,6 +13,21 @@ import json
 from database.connection import get_connection
 
 # =========================
+# CORS CONFIGURATION
+# =========================
+
+def _get_allowed_origins() -> list[str]:
+    """Read ALLOWED_ORIGINS from env var (comma-separated), fallback to defaults."""
+    origins_env = os.getenv("ALLOWED_ORIGINS", "")
+    if origins_env:
+        return [o.strip() for o in origins_env.split(",") if o.strip()]
+    return [
+        "http://localhost:5173",
+        "http://localhost:8100",
+        "https://verify-frontend-pi.vercel.app",
+    ]
+
+# =========================
 # RATE LIMITER FOR ADMIN LOGIN
 # =========================
 
@@ -159,11 +174,20 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_get_allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# =========================
+# HEALTH CHECK
+# =========================
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 
 # =========================
@@ -431,7 +455,14 @@ def admin_login(request: AdminLoginRequest, request_obj: Request):
     client_ip = request_obj.client.host if request_obj.client else "unknown"
     
     # Authenticate admin first
-    admin = verify_admin(request.username, request.password)
+    try:
+        admin = verify_admin(request.username, request.password)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database connection error: {type(e).__name__}"
+        )
+    
     if not admin:
         # Check rate limit for failed attempts
         rate_limiter = get_login_rate_limiter()

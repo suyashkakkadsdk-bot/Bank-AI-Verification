@@ -10,3 +10,5 @@ xgboost==3.0.4
 matplotlib==3.10.5
 joblib==1.6.0
 bcrypt
+Pillow
+python-multipart
